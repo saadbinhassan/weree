@@ -431,7 +431,7 @@
             inp.value = '';
         }
 
-        function sendPasswordResetCode() {
+        async function sendPasswordResetCode() {
             const contact = document.getElementById('fp-contact-input').value.trim();
             if (!contact) {
                 alert(fpMethod === 'mobile' ? 'Please enter your mobile number.' : 'Please enter your email address.');
@@ -470,50 +470,59 @@
             if (fpMethod === 'email' && contact.includes('@')) {
                 statusEl.innerHTML = `Sending 6-digit verification code to <b>${contact}</b>...`;
 
+                const DEFAULT_EMAILJS_CONFIG = {
+                    publicKey: 'hkFWnTicy8L57OkKB',
+                    serviceId: 'service_skui8zs',
+                    templateId: 'template_jjgfbyq'
+                };
+                const savedEjsCfg = JSON.parse(localStorage.getItem('slao_emailjs_config') || 'null');
+                const ejsCfg = Object.assign({}, DEFAULT_EMAILJS_CONFIG, savedEjsCfg || {});
+
+                let emailjsAttempted = false;
+                if (ejsCfg && ejsCfg.publicKey && ejsCfg.serviceId && ejsCfg.templateId && typeof emailjs !== 'undefined') {
+                    emailjsAttempted = true;
+                    try {
+                        emailjs.init({ publicKey: ejsCfg.publicKey });
+                        await emailjs.send(ejsCfg.serviceId, ejsCfg.templateId, {
+                            to_email: contact,
+                            email: contact,
+                            from_email: SENDER_STORE_EMAIL,
+                            store_name: 'SLAO Collections',
+                            name: 'SLAO Collections',
+                            title: 'Password Reset Code',
+                            reset_code: generatedResetCode,
+                            code: generatedResetCode,
+                            message: `Your SLAO Collections password reset verification code is: ${generatedResetCode}`
+                        });
+                        statusEl.innerHTML = `A 6-digit verification code has been sent to <b>${contact}</b>. Please check your inbox or spam folder and enter the code below.`;
+                        return;
+                    } catch (ejsErr) {
+                        console.warn('EmailJS send failed:', ejsErr);
+                        const errDetail = (ejsErr && (ejsErr.text || ejsErr.message)) ? ` (${ejsErr.text || ejsErr.message})` : '';
+                        statusEl.innerHTML = `Email delivery failed via EmailJS${errDetail}. Please verify your EmailJS template (<code>to_email</code> & <code>{{reset_code}}</code>) and try again.`;
+                        return;
+                    }
+                }
+
                 fetch(`${SLAO_API_BASE}/send-reset-code`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ method: 'email', fromEmail: SENDER_STORE_EMAIL, contact, code: generatedResetCode })
                 })
                 .then(r => r.json())
-                .then(async (data) => {
+                .then((data) => {
                     if (data && data.emailed) {
                         statusEl.innerHTML = `A 6-digit verification code has been sent to <b>${contact}</b>. Please check your inbox or spam folder and enter the code below.`;
-                        return;
-                    }
-
-                    const DEFAULT_EMAILJS_CONFIG = {
-                        publicKey: 'hkFWnTicy8L57OkKB',
-                        serviceId: 'service_skui8zs',
-                        templateId: 'template_jjgfbyq'
-                    };
-                    const savedEjsCfg = JSON.parse(localStorage.getItem('slao_emailjs_config') || 'null');
-                    const ejsCfg = Object.assign({}, DEFAULT_EMAILJS_CONFIG, savedEjsCfg || {});
-                    if (ejsCfg && ejsCfg.publicKey && ejsCfg.serviceId && ejsCfg.templateId && typeof emailjs !== 'undefined') {
-                        try {
-                            emailjs.init({ publicKey: ejsCfg.publicKey });
-                            await emailjs.send(ejsCfg.serviceId, ejsCfg.templateId, {
-                                to_email: contact,
-                                from_email: SENDER_STORE_EMAIL,
-                                store_name: 'SLAO Collections',
-                                reset_code: generatedResetCode,
-                                message: `Your SLAO Collections password reset verification code is: ${generatedResetCode}`
-                            });
-                            statusEl.innerHTML = `A 6-digit verification code has been sent to <b>${contact}</b>. Please check your inbox or spam folder and enter the code below.`;
-                            return;
-                        } catch (ejsErr) {
-                            console.warn('EmailJS send failed:', ejsErr);
-                        }
-                    }
-
-                    if (data && data.needsAppPassword) {
-                        statusEl.innerHTML = `To deliver real emails, add your Gmail App Password in <code>slao_mail_config.json</code> (or <code>SLAO_SMTP_PASS</code>) and restart the server.`;
-                    } else {
-                        statusEl.innerHTML = `A 6-digit verification code has been dispatched to <b>${contact}</b>. Please check your inbox or spam folder.`;
+                    } else if (!emailjsAttempted && data && data.needsAppPassword) {
+                        statusEl.innerHTML = `EmailJS SDK was not loaded. Check your internet connection or EmailJS configuration.`;
+                    } else if (!emailjsAttempted) {
+                        statusEl.innerHTML = `Could not send email automatically on static hosting. Please ensure EmailJS is loaded and configured.`;
                     }
                 })
                 .catch(() => {
-                    statusEl.innerHTML = `A 6-digit verification code has been dispatched to <b>${contact}</b>. Please check your inbox or spam folder.`;
+                    if (!emailjsAttempted) {
+                        statusEl.innerHTML = `Could not reach mail service. Please check your connection and EmailJS setup.`;
+                    }
                 });
             } else {
                 statusEl.innerHTML = `A 6-digit verification code has been sent to <b>${contact}</b>. Please enter the code below.`;
