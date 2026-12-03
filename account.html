@@ -482,7 +482,13 @@
                         return;
                     }
 
-                    const ejsCfg = JSON.parse(localStorage.getItem('slao_emailjs_config') || 'null');
+                    const DEFAULT_EMAILJS_CONFIG = {
+                        publicKey: 'hkFWnTicy8L57OkKB',
+                        serviceId: 'service_skui8zs',
+                        templateId: 'template_jjgfbyq'
+                    };
+                    const savedEjsCfg = JSON.parse(localStorage.getItem('slao_emailjs_config') || 'null');
+                    const ejsCfg = Object.assign({}, DEFAULT_EMAILJS_CONFIG, savedEjsCfg || {});
                     if (ejsCfg && ejsCfg.publicKey && ejsCfg.serviceId && ejsCfg.templateId && typeof emailjs !== 'undefined') {
                         try {
                             emailjs.init({ publicKey: ejsCfg.publicKey });
